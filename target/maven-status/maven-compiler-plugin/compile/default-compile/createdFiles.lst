@@ -1,0 +1,10 @@
+com\fintrack\controller\TransactionController.class
+com\fintrack\model\Income.class
+com\fintrack\model\Expense$Priority.class
+com\fintrack\repository\TransactionRepository.class
+com\fintrack\model\Expense.class
+com\fintrack\service\TransactionService.class
+com\fintrack\model\Category.class
+com\fintrack\FintrackApplication.class
+com\fintrack\model\Transaction.class
+com\fintrack\model\TransactionType.class

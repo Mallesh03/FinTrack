@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" data-theme="dark">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="description" content="FinTrack - Smart Personal Finance Dashboard. Track your income, expenses, and budget with beautiful visualizations."/>
+    <title>FinTrack — Smart Finance Dashboard</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}"/>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<div class="app-wrapper">
+
+    <!-- ══════════ NAVBAR ══════════ -->
+    <nav class="navbar">
+        <a href="/" class="navbar-brand">
+            <div class="brand-icon">💰</div>
+            <span class="brand-name">FinTrack</span>
+        </a>
+        <div class="navbar-actions">
+            <!-- Reset Data Button -->
+            <form action="/reset" method="post" style="margin: 0;">
+                <button type="submit" class="theme-toggle" title="Clear all data and reset to 0" onclick="return confirm('Are you sure you want to delete all data and reset the dashboard to 0?');" style="color: #ef4444; border-color: rgba(239,68,68,0.3);">
+                    <span>🛑</span>
+                    <span>Reset</span>
+                </button>
+            </form>
+            <button id="themeToggleBtn" class="theme-toggle" onclick="toggleTheme()">
+                <span id="themeIcon">☀️</span>
+                <span id="themeText">Light Mode</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ══════════ MAIN CONTENT ══════════ -->
+    <main class="main-content">
+
+        <!-- Budget Alert Banner (shows only when over 80%) -->
+        <div class="budget-alert" th:if="${budgetAlert}" id="budgetAlertBanner">
+            <span class="alert-icon">🚨</span>
+            <div class="alert-text">
+                <strong>Budget Alert! You've used <span th:text="${budgetUsage}">0</span>% of your monthly budget!</strong>
+                <span>Consider reducing your spending this month to stay on track.</span>
+            </div>
+        </div>
+
+        <!-- Monthly Insight Banner -->
+        <div class="insight-banner">
+            <span>💡</span>
+            <span th:text="${monthlySummary}">Loading summary...</span>
+        </div>
+
+        <!-- ── Stats Cards ── -->
+        <div class="stats-grid">
+            <div class="stat-card income">
+                <span class="stat-icon">📈</span>
+                <div class="stat-label">Total Income</div>
+                <div class="stat-value">₹<span th:text="${#numbers.formatDecimal(totalIncome, 0, 'COMMA', 0, 'POINT')}">0</span></div>
+                <div class="stat-sub">All time earnings</div>
+            </div>
+            <div class="stat-card expense">
+                <span class="stat-icon">📉</span>
+                <div class="stat-label">Total Expenses</div>
+                <div class="stat-value">₹<span th:text="${#numbers.formatDecimal(totalExpense, 0, 'COMMA', 0, 'POINT')}">0</span></div>
+                <div class="stat-sub">All time spending</div>
+            </div>
+            <div class="stat-card balance">
+                <span class="stat-icon">🏦</span>
+                <div class="stat-label">Net Balance</div>
+                <div class="stat-value">₹<span th:text="${#numbers.formatDecimal(netBalance, 0, 'COMMA', 0, 'POINT')}">0</span></div>
+                <div class="stat-sub">Income minus expenses</div>
+            </div>
+        </div>
+
+        <!-- ── Dashboard Grid: Chart + Forms ── -->
+        <div class="dashboard-grid">
+
+            <!-- Left: Pie Chart + Budget -->
+            <div>
+                <!-- Spending by Category Chart -->
+                <div class="glass-card" style="margin-bottom: 1.5rem;">
+                    <div class="card-title">📊 Spending by Category</div>
+                    <div class="chart-container">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Monthly Budget Tracker -->
+                <div class="glass-card">
+                    <div class="card-title">🎯 Monthly Budget Tracker</div>
+                    <form action="/set-budget" method="post" class="budget-form" onsubmit="alert('Success! You have set your new monthly budget to ₹' + document.getElementById('budgetInput').value);">
+                        <input type="number" name="budget" id="budgetInput"
+                               th:value="${monthlyBudget}"
+                               placeholder="Set monthly budget (₹)"
+                               step="any" min="0" required/>
+                        <button type="submit" class="btn-budget">Set Budget</button>
+                    </form>
+                    <div style="margin-top: 1rem; display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-muted);">
+                        <span>0%</span>
+                        <span th:text="${budgetUsage + '% used'}">0% used</span>
+                        <span>100%</span>
+                    </div>
+                    <div class="budget-bar-wrap">
+                        <div class="budget-bar"
+                             th:classappend="${#strings.equals(budgetAlert, 'true') ? 'danger' : ''}"
+                             th:style="'width: ' + ${budgetUsage} + '%'"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Add Transaction Forms -->
+            <div class="glass-card">
+                <div class="card-title">➕ Add Transaction</div>
+
+                <!-- Tab Switcher -->
+                <div class="tabs">
+                    <button id="incomeTab" class="tab-btn active-income" onclick="switchTab('income')">💚 Income</button>
+                    <button id="expenseTab" class="tab-btn" onclick="switchTab('expense')">❤️ Expense</button>
+                </div>
+
+                <!-- Income Form -->
+                <div id="incomePanel" class="form-panel active">
+                    <form action="/add-income" method="post">
+                        <div class="form-group">
+                            <label class="form-label" for="incomeDesc">Description</label>
+                            <input class="form-input" type="text" id="incomeDesc" name="description"
+                                   placeholder="e.g., Monthly Salary" required/>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="incomeAmount">Amount (₹)</label>
+                            <input class="form-input" type="number" id="incomeAmount" name="amount"
+                                   placeholder="0.00" step="0.01" min="0.01" required/>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="incomeCategory">Category</label>
+                            <select class="form-select" id="incomeCategory" name="category">
+                                <option th:each="cat : ${categories}"
+                                        th:value="${cat.name()}"
+                                        th:text="${cat.displayName}"
+                                        th:if="${cat.name() == 'SALARY' or cat.name() == 'FREELANCE' or cat.name() == 'INVESTMENT' or cat.name() == 'OTHER'}">
+                                </option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="incomeSource">Source / Company</label>
+                            <input class="form-input" type="text" id="incomeSource" name="source"
+                                   placeholder="e.g., TechCorp Pvt Ltd"/>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="incomeNote">Note (optional)</label>
+                            <input class="form-input" type="text" id="incomeNote" name="note" placeholder="Add a note..."/>
+                        </div>
+                        <button type="submit" class="btn-submit btn-income">+ Add Income</button>
+                    </form>
+                </div>
+
+                <!-- Expense Form -->
+                <div id="expensePanel" class="form-panel">
+                    <form action="/add-expense" method="post">
+                        <div class="form-group">
+                            <label class="form-label" for="expenseDesc">Description</label>
+                            <input class="form-input" type="text" id="expenseDesc" name="description"
+                                   placeholder="e.g., Grocery Shopping" required/>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="expenseAmount">Amount (₹)</label>
+                            <input class="form-input" type="number" id="expenseAmount" name="amount"
+                                   placeholder="0.00" step="0.01" min="0.01" required/>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="expenseCategory">Category</label>
+                            <select class="form-select" id="expenseCategory" name="category">
+                                <option th:each="cat : ${categories}"
+                                        th:value="${cat.name()}"
+                                        th:text="${cat.displayName}"
+                                        th:unless="${cat.name() == 'SALARY' or cat.name() == 'FREELANCE' or cat.name() == 'INVESTMENT'}">
+                                </option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="expensePriority">Priority</label>
+                            <select class="form-select" id="expensePriority" name="priority">
+                                <option value="HIGH">🔴 High Priority</option>
+                                <option value="MEDIUM" selected>🟡 Medium Priority</option>
+                                <option value="LOW">🟢 Low Priority</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="expenseNote">Note (optional)</label>
+                            <input class="form-input" type="text" id="expenseNote" name="note" placeholder="Add a note..."/>
+                        </div>
+                        <button type="submit" class="btn-submit btn-expense">- Add Expense</button>
+                    </form>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- ══════════ TRANSACTION TABLE ══════════ -->
+        <div class="glass-card table-section">
+            <div class="card-title">📋 Transaction History</div>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Type</th>
+                        <th>Description</th>
+                        <th>Category</th>
+                        <th>Priority</th>
+                        <th>Date</th>
+                        <th>Note</th>
+                        <th>Amount</th>
+                        <th>Action</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${transactions.empty}">
+                        <td colspan="9">
+                            <div class="empty-state">
+                                <div class="empty-icon">📂</div>
+                                <div>No transactions yet. Add your first income or expense!</div>
+                            </div>
+                        </td>
+                    </tr>
+                    <tr th:each="tx, rowStat : ${transactions}"
+                        th:classappend="${tx.type.name() == 'INCOME'} ? 'income-row' : 'expense-row'"
+                        th:style="'animation-delay: ' + ${rowStat.index * 0.05} + 's'">
+                        <td th:text="${rowStat.count}">1</td>
+                        <td>
+                            <span th:classappend="${tx.type.name() == 'INCOME'} ? 'badge badge-income' : 'badge badge-expense'">
+                                <span th:text="${tx.type.name() == 'INCOME'} ? '📈' : '📉'">📈</span>
+                                <span th:text="${tx.type.name()}">INCOME</span>
+                            </span>
+                        </td>
+                        <td style="font-weight: 600;" th:text="${tx.description}">-</td>
+                        <td th:text="${tx.category.displayName}">-</td>
+                        <td>
+                            <!-- Show priority only for expenses -->
+                            <span th:if="${tx.type.name() == 'EXPENSE'}">
+                                <span class="priority-dot"
+                                      th:classappend="'priority-' + ${#strings.toString(tx.priority)}"></span>
+                                <span th:text="${tx.priority}" style="font-size: 0.8rem; color: var(--text-secondary);">-</span>
+                            </span>
+                            <span th:unless="${tx.type.name() == 'EXPENSE'}" style="color: var(--text-muted);">—</span>
+                        </td>
+                        <td style="color: var(--text-secondary); white-space: nowrap;" th:text="${tx.date}">-</td>
+                        <td style="color: var(--text-muted); font-size: 0.82rem;" th:text="${tx.note}">-</td>
+                        <td>
+                            <span th:classappend="${tx.type.name() == 'INCOME'} ? 'amount-income' : 'amount-expense'">
+                                <span th:text="${tx.type.name() == 'INCOME'} ? '+' : '-'">+</span>₹<span th:text="${#numbers.formatDecimal(tx.amount, 0, 'COMMA', 0, 'POINT')}">0</span>
+                            </span>
+                        </td>
+                        <td>
+                            <form th:action="'/delete/' + ${tx.id}" method="post" style="display:inline;">
+                                <button type="submit" class="btn-delete"
+                                        onclick="return confirm('Delete this transaction?')">🗑</button>
+                            </form>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </main>
+</div>
+
+<!-- ══════════ JAVASCRIPT ══════════ -->
+<script th:inline="javascript">
+    /* ──── Dark / Light Mode Toggle ──── */
+    function toggleTheme() {
+        const html = document.documentElement;
+        const isDark = html.getAttribute('data-theme') === 'dark';
+        const newTheme = isDark ? 'light' : 'dark';
+        html.setAttribute('data-theme', newTheme);
+        localStorage.setItem('fintrack-theme', newTheme);
+        document.getElementById('themeIcon').textContent = isDark ? '🌙' : '☀️';
+        document.getElementById('themeText').textContent = isDark ? 'Dark Mode' : 'Light Mode';
+    }
+
+    // Restore theme from localStorage
+    const savedTheme = localStorage.getItem('fintrack-theme') || 'dark';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    if (savedTheme === 'light') {
+        document.getElementById('themeIcon').textContent = '🌙';
+        document.getElementById('themeText').textContent = 'Dark Mode';
+    }
+
+    /* ──── Income / Expense Tab Switch ──── */
+    function switchTab(type) {
+        const incomePanel = document.getElementById('incomePanel');
+        const expensePanel = document.getElementById('expensePanel');
+        const incomeTab = document.getElementById('incomeTab');
+        const expenseTab = document.getElementById('expenseTab');
+
+        if (type === 'income') {
+            incomePanel.classList.add('active');
+            expensePanel.classList.remove('active');
+            incomeTab.className = 'tab-btn active-income';
+            expenseTab.className = 'tab-btn';
+        } else {
+            expensePanel.classList.add('active');
+            incomePanel.classList.remove('active');
+            expenseTab.className = 'tab-btn active-expense';
+            incomeTab.className = 'tab-btn';
+        }
+    }
+
+    /* ──── Chart.js — Category Pie Chart ──── */
+    const chartLabels = /*[[${chartLabels}]]*/ [];
+    const chartData   = /*[[${chartData}]]*/  [];
+
+    const colors = [
+        '#6366F1', '#10B981', '#EF4444', '#F59E0B',
+        '#8B5CF6', '#EC4899', '#14B8A6', '#F97316', '#06B6D4', '#84CC16'
+    ];
+
+    const ctx = document.getElementById('categoryChart').getContext('2d');
+    Chart.defaults.color = getComputedStyle(document.body).getPropertyValue('--text-secondary') || '#9CA3AF';
+
+    new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: chartLabels,
+            datasets: [{
+                data: chartData,
+                backgroundColor: colors.map(c => c + 'CC'),
+                borderColor: colors,
+                borderWidth: 2,
+                hoverOffset: 12
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '65%',
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        padding: 12,
+                        font: { size: 11, family: 'Inter' },
+                        usePointStyle: true,
+                        pointStyleWidth: 8
+                    }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            const value = context.parsed;
+                            const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                            const pct = ((value / total) * 100).toFixed(1);
+                            return ` ₹${value.toLocaleString('en-IN')} (${pct}%)`;
+                        }
+                    }
+                }
+            },
+            animation: { animateScale: true, animateRotate: true, duration: 800 }
+        }
+    });
+</script>
+
+</body>
+</html>
